@@ -106,7 +106,8 @@
   .section-label::after{ content:''; flex:1; height:1px; background:var(--border); }
 
   /* ---- instrument / timer ---- */
-  .instrument{ display:flex; flex-direction:column; align-items:center; text-align:center; gap:.6rem; }
+  .instrument{ position:relative; display:flex; flex-direction:column; align-items:center; text-align:center; gap:.6rem; }
+  .clock-display{ position:absolute; top:.65rem; right:.85rem; font-family:var(--font-mono); font-size:1.15rem; font-weight:600; color:var(--text-dim); letter-spacing:.03em; }
   .badge{
     font-family:var(--font-display); font-weight:700; font-size:.85rem; letter-spacing:.08em;
     text-transform:uppercase; padding:.3rem 1rem;
@@ -248,6 +249,7 @@
 
     <!-- Instrument -->
     <div class="panel instrument">
+      <div class="clock-display num" id="clock-display">--:--:--</div>
       <div class="note" id="active-stage-name" style="font-weight:600; color:var(--text);"></div>
       <div class="badge" id="badge" data-tone="">地点未設定</div>
       <div class="best-lap-line" id="best-lap-line" hidden></div>
@@ -283,10 +285,10 @@
       <div class="table-wrap" id="history-wrap">
         <table>
           <thead>
-            <tr><th>日時</th><th>ステージ</th><th>方式</th><th>タイム</th><th>備考</th><th></th></tr>
+            <tr><th>日時</th><th>ステージ</th><th>タイム</th><th>備考</th><th></th></tr>
           </thead>
           <tbody id="history-body">
-            <tr class="empty-row"><td colspan="6">まだ記録がありません</td></tr>
+            <tr class="empty-row"><td colspan="5">まだ記録がありません</td></tr>
           </tbody>
         </table>
       </div>
@@ -353,14 +355,16 @@
     </details>
 
     <!-- Stages -->
-    <div class="panel" style="padding:1rem;">
-      <div class="section-label">ステージ（林道）</div>
-      <div id="stage-list"></div>
-      <div class="save-form" style="margin-top:.8rem;">
-        <input type="text" id="new-stage-name" placeholder="新しいステージ名（例：〇〇林道）" maxlength="40">
-        <button class="btn-sm" id="add-stage-btn">＋ ステージを追加</button>
+    <details class="panel" open>
+      <summary>ステージ（林道）</summary>
+      <div class="details-body">
+        <div id="stage-list"></div>
+        <div class="save-form">
+          <input type="text" id="new-stage-name" placeholder="新しいステージ名（例：〇〇林道）" maxlength="40">
+          <button class="btn-sm" id="add-stage-btn">＋ ステージを追加</button>
+        </div>
       </div>
-    </div>
+    </details>
 
     <!-- Active stage's waypoints -->
     <div id="wp-section" hidden>
@@ -583,6 +587,46 @@
     persist();
     renderStageList(); renderPoints(); updatePhaseFromPoints(); renderState();
   }
+  function renameStage(id, newName){
+    var trimmed = (newName || "").trim();
+    if(!trimmed) return false;
+    var stage = state.stages.find(function(s){ return s.id === id; });
+    if(!stage) return false;
+    stage.name = trimmed;
+    persist();
+    renderStageList(); renderPoints(); renderState();
+    return true;
+  }
+  function startStageRenameUI(stage, item){
+    item.innerHTML = "";
+    var row = document.createElement("div");
+    row.style.cssText = "display:flex; gap:.4rem; align-items:center; width:100%;";
+    var input = document.createElement("input");
+    input.type = "text";
+    input.maxLength = 40;
+    input.value = stage.name;
+    input.style.cssText = "flex:1; background:var(--mono-surface); border:1px solid var(--border); padding:.4rem .5rem; font-size:.9rem; color:var(--text);";
+    var saveBtn = document.createElement("button");
+    saveBtn.className = "btn-sm";
+    saveBtn.textContent = "保存";
+    var cancelBtn = document.createElement("button");
+    cancelBtn.className = "btn-sm";
+    cancelBtn.textContent = "キャンセル";
+    function commit(){
+      if(!renameStage(stage.id, input.value)){
+        showStatus("ステージ名を入力してください", "danger");
+      }
+    }
+    saveBtn.addEventListener("click", commit);
+    cancelBtn.addEventListener("click", renderStageList);
+    input.addEventListener("keydown", function(e){
+      if(e.key === "Enter"){ e.preventDefault(); commit(); }
+      else if(e.key === "Escape"){ e.preventDefault(); renderStageList(); }
+    });
+    row.appendChild(input); row.appendChild(saveBtn); row.appendChild(cancelBtn);
+    item.appendChild(row);
+    input.focus(); input.select();
+  }
   function confirmStageDeleteUI(stage, actionsEl){
     actionsEl.innerHTML = "";
     var label = document.createElement("span");
@@ -638,11 +682,16 @@
       selectBtn.textContent = stage.id === state.activeStageId ? "選択中" : "選択";
       selectBtn.disabled = stage.id === state.activeStageId;
       selectBtn.addEventListener("click", function(){ selectStage(stage.id); });
+      var editBtn = document.createElement("button");
+      editBtn.className = "btn-sm";
+      editBtn.textContent = "名前を編集";
+      editBtn.addEventListener("click", function(){ startStageRenameUI(stage, item); });
       var delBtn = document.createElement("button");
       delBtn.className = "btn-sm";
       delBtn.textContent = "削除";
       delBtn.addEventListener("click", function(){ confirmStageDeleteUI(stage, actions); });
       actions.appendChild(selectBtn);
+      actions.appendChild(editBtn);
       actions.appendChild(delBtn);
 
       item.appendChild(info);
@@ -836,12 +885,12 @@
     document.getElementById("goal-key-label").textContent = keyLabel(state.settings.goalKeyCode);
   }
 
-  var HISTORY_VISIBLE_ROWS = 6;
+  var HISTORY_VISIBLE_ROWS = 4;
   function renderHistory(){
     var body = document.getElementById("history-body");
     body.innerHTML = "";
     if(state.history.length === 0){
-      body.innerHTML = '<tr class="empty-row"><td colspan="6">まだ記録がありません</td></tr>';
+      body.innerHTML = '<tr class="empty-row"><td colspan="5">まだ記録がありません</td></tr>';
     } else {
     var bestByStage = {};
     state.history.forEach(function(r){
@@ -858,7 +907,6 @@
       tr.innerHTML =
         '<td>'+dateStr+'</td>'+
         '<td>'+(run.stageName ? escapeHtml(run.stageName) : '<span style="color:var(--text-dim)">—</span>')+'</td>'+
-        '<td>'+modeLabel(run.mode)+'</td>'+
         '<td class="time num">'+(isBest ? "🏆 " : "")+durText+'</td>'+
         '<td>'+(run.note ? escapeHtml(run.note) : '<span style="color:var(--text-dim)">—</span>')+'</td>'+
         '<td></td>';
@@ -1592,6 +1640,13 @@
     state.settings.goalKeyCode = null; persist(); renderKeyBindUI();
   });
 
+  // ---------- clock ----------
+  function updateClockDisplay(){
+    var d = new Date();
+    document.getElementById("clock-display").textContent =
+      String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0") + ":" + String(d.getSeconds()).padStart(2,"0");
+  }
+
   // ---------- init ----------
   loadPersisted();
   renderStageList();
@@ -1602,6 +1657,8 @@
   attachTimerDrag();
   updatePhaseFromPoints();
   renderState();
+  updateClockDisplay();
+  setInterval(updateClockDisplay, 1000);
 })();
 </script>
 </body>
