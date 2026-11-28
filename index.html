@@ -1,8 +1,9 @@
-<html lang="ja"><head>
+<!DOCTYPE html>
+<html lang="ja">
+<head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>林道ステージタイマー</title>
-
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap');
 
@@ -228,19 +229,31 @@
   .map-footer{ padding:.8rem 1rem; border-top:1px solid var(--border); background:var(--surface); display:flex; flex-direction:column; gap:.5rem; flex:none; }
   .map-coords{ text-align:center; font-size:.9rem; color:var(--text-dim); }
   .map-blocked{ position:absolute; inset:0; background:var(--bg); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1rem; padding:2rem; text-align:center; z-index:600; }
+
+  /* ---- stages ---- */
+  .stage-item{ border:1px solid var(--border); background:var(--surface-2); padding:.7rem .8rem; margin-bottom:.5rem; display:flex; justify-content:space-between; align-items:flex-start; gap:.6rem; }
+  .stage-item[data-active="true"]{ border-color:var(--accent); background:var(--mono-surface); }
+  .stage-name{ font-family:var(--font-display); font-weight:600; font-size:.95rem; }
+  .stage-name .active-tag{ color:var(--accent); font-size:.72rem; margin-left:.4rem; letter-spacing:.04em; }
+  .stage-meta{ font-size:.78rem; color:var(--text-dim); margin-top:.25rem; line-height:1.5; }
+  .stage-actions{ display:flex; flex-direction:column; gap:.35rem; flex:none; }
+  .stage-actions .btn-sm{ min-height:34px; padding:.35rem .6rem; }
+  .best-lap-line{ font-size:.85rem; color:var(--accent); font-weight:600; }
 </style>
+
 </head>
 <body>
-
 <div class="wrap">
   <div class="content">
 
     <!-- Instrument -->
     <div class="panel instrument">
+      <div class="note" id="active-stage-name" style="font-weight:600; color:var(--text);"></div>
       <div class="badge" id="badge" data-tone="">地点未設定</div>
+      <div class="best-lap-line" id="best-lap-line" hidden></div>
       <div class="timer" id="timer" data-tone="">0:00<span class="frac">.0</span></div>
 
-      <div class="telemetry" id="telemetry" hidden="">
+      <div class="telemetry" id="telemetry" hidden>
         <div class="cell"><div class="k">GPS精度</div><div class="v num" id="tele-acc">—</div></div>
         <div class="cell"><div class="k" id="tele-dist-label">スタートまで</div><div class="v num" id="tele-dist">—</div></div>
       </div>
@@ -248,11 +261,11 @@
       <div class="status-line" id="status" data-tone="muted"></div>
 
       <div style="width:100%; margin-top:.4rem;">
-        <button class="main-btn" id="main-btn" disabled="">スタート・ゴール地点を設定してください</button>
-        <div class="btn-row" id="secondary-row" style="display: none; margin-top: 0.55rem; justify-content: center;"></div>
+        <button class="main-btn" id="main-btn" disabled>スタート・ゴール地点を設定してください</button>
+        <div class="btn-row" id="secondary-row" style="display:none; margin-top:.55rem;"></div>
       </div>
 
-      <div class="save-form" id="save-form" hidden="">
+      <div class="save-form" id="save-form" hidden>
         <input type="text" id="run-note" placeholder="備考（任意・例：北ルート、雨）" maxlength="60">
         <div class="btn-row">
           <button class="main-btn" id="save-run-btn">記録を保存</button>
@@ -265,14 +278,16 @@
     <div class="panel" style="padding:1rem;">
       <div class="section-label">計測記録</div>
       <div style="display:flex; justify-content:flex-end; margin:-.35rem 0 .5rem;">
-        <a id="share-recent-line" class="share-btn" href="#" target="_blank" rel="noopener noreferrer" hidden="">直近2日分をLINEで送る</a>
+        <a id="share-recent-line" class="share-btn" href="#" target="_blank" rel="noopener noreferrer" hidden>直近2日分をLINEで送る</a>
       </div>
       <div class="table-wrap" id="history-wrap">
         <table>
           <thead>
-            <tr><th>日時</th><th>方式</th><th>タイム</th><th>備考</th><th></th></tr>
+            <tr><th>日時</th><th>ステージ</th><th>方式</th><th>タイム</th><th>備考</th><th></th></tr>
           </thead>
-          <tbody id="history-body"><tr class="empty-row"><td colspan="5">まだ記録がありません</td></tr></tbody>
+          <tbody id="history-body">
+            <tr class="empty-row"><td colspan="6">まだ記録がありません</td></tr>
+          </tbody>
         </table>
       </div>
     </div>
@@ -290,7 +305,7 @@
             <button class="pill" data-mode="manual" aria-pressed="false">手動（ボタン）</button>
             <button class="pill" data-mode="countdown" aria-pressed="false">カウントダウン</button>
           </div>
-          <div class="note" id="mode-note">スタート地点の半径内に入ったら計測を開始します。前後の測位点を補間して通過タイミングを推定します。ゴールもGPSで自動検知します。</div>
+          <div class="note" id="mode-note">スタート地点の半径内に入ったら計測を開始します。</div>
         </div>
 
         <div class="field">
@@ -334,52 +349,63 @@
           <span>バイブレーションで通知</span>
           <button class="switch" id="sw-vibrate" aria-pressed="true"></button>
         </div>
-
-        <button class="btn-sm" id="clear-points-btn">スタート・ゴール地点をクリア</button>
       </div>
     </details>
 
-    <!-- Waypoints -->
-    <div class="waypoints">
-      <div class="panel wp" id="wp-start">
-        <h3><span class="dot start"></span>スタート地点</h3>
-        <div class="coords" id="start-coords">未設定</div>
-        <div class="wp-actions">
-          <button class="btn-sm" data-action="capture" data-target="start">📍現在地を記録</button>
-          <button class="btn-sm" data-action="open-map" data-target="start">🗺️ 地図で指定</button>
-          <button class="btn-sm" data-action="toggle-manual" data-target="start">座標を手入力</button>
-          <button class="btn-sm" data-action="delete-point" data-target="start">地点を削除</button>
-        </div>
-        <div class="manual-entry" id="start-manual">
-          <div class="row">
-            <input type="number" step="any" placeholder="緯度" id="start-lat" inputmode="decimal">
-            <input type="number" step="any" placeholder="経度" id="start-lon" inputmode="decimal">
-          </div>
-          <button class="btn-sm" data-action="manual-set" data-target="start">この座標を設定</button>
-        </div>
+    <!-- Stages -->
+    <div class="panel" style="padding:1rem;">
+      <div class="section-label">ステージ（林道）</div>
+      <div id="stage-list"></div>
+      <div class="save-form" style="margin-top:.8rem;">
+        <input type="text" id="new-stage-name" placeholder="新しいステージ名（例：〇〇林道）" maxlength="40">
+        <button class="btn-sm" id="add-stage-btn">＋ ステージを追加</button>
       </div>
+    </div>
 
-      <div class="panel wp" id="wp-goal">
-        <h3><span class="dot goal"></span>ゴール地点</h3>
-        <div class="coords" id="goal-coords">未設定</div>
-        <div class="wp-actions">
-          <button class="btn-sm" data-action="capture" data-target="goal">📍現在地を記録</button>
-          <button class="btn-sm" data-action="open-map" data-target="goal">🗺️ 地図で指定</button>
-          <button class="btn-sm" data-action="toggle-manual" data-target="goal">座標を手入力</button>
-          <button class="btn-sm" data-action="delete-point" data-target="goal">地点を削除</button>
-        </div>
-        <div class="manual-entry" id="goal-manual">
-          <div class="row">
-            <input type="number" step="any" placeholder="緯度" id="goal-lat" inputmode="decimal">
-            <input type="number" step="any" placeholder="経度" id="goal-lon" inputmode="decimal">
+    <!-- Active stage's waypoints -->
+    <div id="wp-section" hidden>
+      <div class="section-label" id="wp-section-label">地点編集</div>
+      <div class="waypoints">
+        <div class="panel wp" id="wp-start">
+          <h3><span class="dot start"></span>スタート地点</h3>
+          <div class="coords" id="start-coords">未設定</div>
+          <div class="wp-actions">
+            <button class="btn-sm" data-action="capture" data-target="start">📍現在地を記録</button>
+            <button class="btn-sm" data-action="open-map" data-target="start">🗺️ 地図で指定</button>
+            <button class="btn-sm" data-action="toggle-manual" data-target="start">座標を手入力</button>
+            <button class="btn-sm" data-action="delete-point" data-target="start">地点を削除</button>
           </div>
-          <button class="btn-sm" data-action="manual-set" data-target="goal">この座標を設定</button>
+          <div class="manual-entry" id="start-manual">
+            <div class="row">
+              <input type="number" step="any" placeholder="緯度" id="start-lat" inputmode="decimal">
+              <input type="number" step="any" placeholder="経度" id="start-lon" inputmode="decimal">
+            </div>
+            <button class="btn-sm" data-action="manual-set" data-target="start">この座標を設定</button>
+          </div>
+        </div>
+
+        <div class="panel wp" id="wp-goal">
+          <h3><span class="dot goal"></span>ゴール地点</h3>
+          <div class="coords" id="goal-coords">未設定</div>
+          <div class="wp-actions">
+            <button class="btn-sm" data-action="capture" data-target="goal">📍現在地を記録</button>
+            <button class="btn-sm" data-action="open-map" data-target="goal">🗺️ 地図で指定</button>
+            <button class="btn-sm" data-action="toggle-manual" data-target="goal">座標を手入力</button>
+            <button class="btn-sm" data-action="delete-point" data-target="goal">地点を削除</button>
+          </div>
+          <div class="manual-entry" id="goal-manual">
+            <div class="row">
+              <input type="number" step="any" placeholder="緯度" id="goal-lat" inputmode="decimal">
+              <input type="number" step="any" placeholder="経度" id="goal-lon" inputmode="decimal">
+            </div>
+            <button class="btn-sm" data-action="manual-set" data-target="goal">この座標を設定</button>
+          </div>
         </div>
       </div>
     </div>
 
     <!-- Map picker overlay (real map tiles — download-file only, see map-blocked note) -->
-    <div class="map-overlay" id="map-overlay" hidden="">
+    <div class="map-overlay" id="map-overlay" hidden>
       <div class="map-header">
         <div class="map-title" id="map-title">地点を選択</div>
         <button class="link-btn" id="map-cancel-btn">キャンセル</button>
@@ -393,7 +419,7 @@
         <div class="map-coords num" id="map-coords">—</div>
         <button class="main-btn" id="map-confirm-btn">この位置に設定</button>
       </div>
-      <div class="map-blocked" id="map-blocked" hidden="">
+      <div class="map-blocked" id="map-blocked" hidden>
         <p class="note" id="map-blocked-text">地図を読み込み中…</p>
         <button class="main-btn" data-variant="ghost" id="map-blocked-close-btn">閉じる</button>
       </div>
@@ -442,7 +468,8 @@
   var STORE_KEY = "rindoTimer.v1";
   var state = {
     phase: "idle", // idle | ready | armed | running | finished
-    points: { start: null, goal: null },
+    stages: [], // { id, name, start: null, goal: null } -- one per forest road / course
+    activeStageId: null, // the stage currently used for measuring
     settings: { startMode:"gps", startRadius:25, goalRadius:25, accelThreshold:3.5, sound:true, vibrate:true, wakeLock:true, startKeyCode:null, goalKeyCode:null, countdownSeconds:5, countdownGoalMode:"gps" },
     history: []
   };
@@ -474,18 +501,154 @@
 
   // ---------- persistence ----------
   function persist(){
-    try{ localStorage.setItem(STORE_KEY, JSON.stringify({points:state.points, settings:state.settings, history:state.history})); }catch(e){}
+    try{ localStorage.setItem(STORE_KEY, JSON.stringify({stages:state.stages, activeStageId:state.activeStageId, settings:state.settings, history:state.history})); }catch(e){}
   }
   function loadPersisted(){
     try{
       var raw = localStorage.getItem(STORE_KEY);
       if(raw){
         var d = JSON.parse(raw);
-        if(d.points) state.points = d.points;
+        if(d.stages){
+          state.stages = d.stages;
+          state.activeStageId = d.activeStageId || (d.stages[0] && d.stages[0].id) || null;
+        } else if(d.points){
+          // Migrating from the pre-multi-stage schema (a single global
+          // start/goal pair): wrap it into one default stage so existing
+          // saved points aren't lost.
+          var migrated = { id: genId(), name: "マイステージ", start: d.points.start || null, goal: d.points.goal || null };
+          state.stages = [migrated];
+          state.activeStageId = migrated.id;
+        }
         if(d.settings) state.settings = Object.assign(state.settings, d.settings);
-        if(d.history) state.history = d.history;
+        if(d.history){
+          state.history = d.history;
+          // Tag pre-migration history rows with the migrated stage so their
+          // stage column and best-lap tracking still make sense.
+          if(d.points && !d.stages && state.stages.length === 1){
+            state.history.forEach(function(r){
+              if(!r.stageId){ r.stageId = state.stages[0].id; r.stageName = state.stages[0].name; }
+            });
+          }
+        }
       }
     }catch(e){}
+  }
+
+  // ---------- stage helpers ----------
+  function genId(){
+    return "stage_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+  function getActiveStage(){
+    return state.stages.find(function(s){ return s.id === state.activeStageId; }) || null;
+  }
+  function bestLapMsForStage(stageId){
+    var best = null;
+    state.history.forEach(function(r){
+      if(r.stageId === stageId && (best === null || r.elapsedMs < best)) best = r.elapsedMs;
+    });
+    return best;
+  }
+  function fmtDurationText(ms){
+    var v = fmtDuration(ms);
+    return typeof v === "string" ? v : (v.main + "." + v.frac);
+  }
+  function addStage(name){
+    var trimmed = (name || "").trim();
+    if(!trimmed) return null;
+    var stage = { id: genId(), name: trimmed, start: null, goal: null };
+    state.stages.push(stage);
+    state.activeStageId = stage.id;
+    persist();
+    return stage;
+  }
+  function addStageFromInput(){
+    var input = document.getElementById("new-stage-name");
+    var stage = addStage(input.value);
+    if(!stage){ showStatus("ステージ名を入力してください", "danger"); return; }
+    input.value = "";
+    renderStageList(); renderPoints(); updatePhaseFromPoints(); renderState();
+    showStatus("ステージ「" + stage.name + "」を追加しました", "ok");
+  }
+  function selectStage(id){
+    if(state.activeStageId === id) return;
+    state.activeStageId = id;
+    persist();
+    renderStageList(); renderPoints(); updatePhaseFromPoints(); renderState();
+  }
+  function deleteStage(id){
+    state.stages = state.stages.filter(function(s){ return s.id !== id; });
+    if(state.activeStageId === id){
+      state.activeStageId = state.stages.length ? state.stages[0].id : null;
+    }
+    persist();
+    renderStageList(); renderPoints(); updatePhaseFromPoints(); renderState();
+  }
+  function confirmStageDeleteUI(stage, actionsEl){
+    actionsEl.innerHTML = "";
+    var label = document.createElement("span");
+    label.style.cssText = "color:var(--danger); font-size:.78rem; display:block; margin-bottom:.3rem;";
+    label.textContent = "削除する？（記録は残ります）";
+    var row = document.createElement("div");
+    row.className = "confirm-row";
+    var yes = document.createElement("button"); yes.textContent = "はい";
+    var no = document.createElement("button"); no.textContent = "いいえ";
+    yes.addEventListener("click", function(){ deleteStage(stage.id); });
+    no.addEventListener("click", renderStageList);
+    row.appendChild(yes); row.appendChild(no);
+    actionsEl.appendChild(label);
+    actionsEl.appendChild(row);
+  }
+  function renderStageList(){
+    var container = document.getElementById("stage-list");
+    container.innerHTML = "";
+    if(state.stages.length === 0){
+      var empty = document.createElement("div");
+      empty.className = "note";
+      empty.textContent = "まだステージがありません。下から追加してください。";
+      container.appendChild(empty);
+      return;
+    }
+    state.stages.forEach(function(stage){
+      var item = document.createElement("div");
+      item.className = "stage-item";
+      item.setAttribute("data-active", stage.id === state.activeStageId ? "true" : "false");
+
+      var info = document.createElement("div");
+      var nameEl = document.createElement("div");
+      nameEl.className = "stage-name";
+      nameEl.textContent = stage.name;
+      if(stage.id === state.activeStageId){
+        var tag = document.createElement("span");
+        tag.className = "active-tag";
+        tag.textContent = "使用中";
+        nameEl.appendChild(tag);
+      }
+      var meta = document.createElement("div");
+      meta.className = "stage-meta";
+      var pts = (stage.start ? "スタート済み" : "スタート未設定") + " ・ " + (stage.goal ? "ゴール済み" : "ゴール未設定");
+      var best = bestLapMsForStage(stage.id);
+      meta.textContent = pts + (best !== null ? " ・ ベスト " + fmtDurationText(best) : "");
+      info.appendChild(nameEl);
+      info.appendChild(meta);
+
+      var actions = document.createElement("div");
+      actions.className = "stage-actions";
+      var selectBtn = document.createElement("button");
+      selectBtn.className = "btn-sm";
+      selectBtn.textContent = stage.id === state.activeStageId ? "選択中" : "選択";
+      selectBtn.disabled = stage.id === state.activeStageId;
+      selectBtn.addEventListener("click", function(){ selectStage(stage.id); });
+      var delBtn = document.createElement("button");
+      delBtn.className = "btn-sm";
+      delBtn.textContent = "削除";
+      delBtn.addEventListener("click", function(){ confirmStageDeleteUI(stage, actions); });
+      actions.appendChild(selectBtn);
+      actions.appendChild(delBtn);
+
+      item.appendChild(info);
+      item.appendChild(actions);
+      container.appendChild(item);
+    });
   }
 
   // ---------- helpers ----------
@@ -525,19 +688,24 @@
   // (everything is button-only) and, for "countdown", follows the separate
   // countdownGoalMode choice. On for "gps"/"accel".
   function isGoalAutoGpsEnabled(){
-    if(!state.points.goal) return false; // nothing registered to detect against — always falls back to manual
+    var stage = getActiveStage();
+    if(!stage || !stage.goal) return false; // nothing registered to detect against — always falls back to manual
     if(state.settings.startMode === "manual") return false;
     if(state.settings.startMode === "countdown") return state.settings.countdownGoalMode === "gps";
     return true;
   }
-  // "manual" and "countdown" never require the start/goal points to be
-  // registered — everything can be button- or time-driven instead. "gps" and
-  // "accel" still need both points since GPS is how they detect the goal
-  // (and, for "gps", the start too).
+  // A stage must always be selected first, since every run now belongs to
+  // one (for the stage list / best-lap tracking). Within a selected stage,
+  // "manual" and "countdown" never require the start/goal points themselves
+  // to be registered — everything can be button- or time-driven instead.
+  // "gps" and "accel" still need both points since GPS is how they detect
+  // the goal (and, for "gps", the start too).
   function pointsRequirementMet(){
+    var stage = getActiveStage();
+    if(!stage) return false;
     var mode = state.settings.startMode;
     if(mode === "manual" || mode === "countdown") return true;
-    return !!state.points.start && !!state.points.goal;
+    return !!stage.start && !!stage.goal;
   }
   function speak(text){
     if(!("speechSynthesis" in window)) return;
@@ -610,10 +778,15 @@
 
   // ---------- rendering ----------
   function renderPoints(){
-    document.getElementById("start-coords").textContent = fmtCoord(state.points.start);
-    document.getElementById("start-coords").classList.toggle("set", !!state.points.start);
-    document.getElementById("goal-coords").textContent = fmtCoord(state.points.goal);
-    document.getElementById("goal-coords").classList.toggle("set", !!state.points.goal);
+    var stage = getActiveStage();
+    var wpSection = document.getElementById("wp-section");
+    if(!stage){ wpSection.hidden = true; return; }
+    wpSection.hidden = false;
+    document.getElementById("wp-section-label").textContent = "地点編集（" + stage.name + "）";
+    document.getElementById("start-coords").textContent = fmtCoord(stage.start);
+    document.getElementById("start-coords").classList.toggle("set", !!stage.start);
+    document.getElementById("goal-coords").textContent = fmtCoord(stage.goal);
+    document.getElementById("goal-coords").classList.toggle("set", !!stage.goal);
   }
 
   function renderSettingsUI(){
@@ -668,18 +841,25 @@
     var body = document.getElementById("history-body");
     body.innerHTML = "";
     if(state.history.length === 0){
-      body.innerHTML = '<tr class="empty-row"><td colspan="5">まだ記録がありません</td></tr>';
+      body.innerHTML = '<tr class="empty-row"><td colspan="6">まだ記録がありません</td></tr>';
     } else {
+    var bestByStage = {};
+    state.history.forEach(function(r){
+      if(!r.stageId) return;
+      if(!(r.stageId in bestByStage) || r.elapsedMs < bestByStage[r.stageId]) bestByStage[r.stageId] = r.elapsedMs;
+    });
     state.history.forEach(function(run){
       var tr = document.createElement("tr");
       var d = new Date(run.date);
       var dateStr = (d.getMonth()+1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0");
       var durVal = fmtDuration(run.elapsedMs);
       var durText = typeof durVal === "string" ? durVal : (durVal.main + "." + durVal.frac);
+      var isBest = run.stageId && bestByStage[run.stageId] === run.elapsedMs;
       tr.innerHTML =
         '<td>'+dateStr+'</td>'+
+        '<td>'+(run.stageName ? escapeHtml(run.stageName) : '<span style="color:var(--text-dim)">—</span>')+'</td>'+
         '<td>'+modeLabel(run.mode)+'</td>'+
-        '<td class="time num">'+durText+'</td>'+
+        '<td class="time num">'+(isBest ? "🏆 " : "")+durText+'</td>'+
         '<td>'+(run.note ? escapeHtml(run.note) : '<span style="color:var(--text-dim)">—</span>')+'</td>'+
         '<td></td>';
       var actionsCell = tr.lastElementChild;
@@ -736,7 +916,7 @@
       var dateStr = (d.getMonth()+1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0");
       var durVal = fmtDuration(r.elapsedMs);
       var durText = typeof durVal === "string" ? durVal : (durVal.main + "." + durVal.frac);
-      return dateStr + "  " + durText + "  " + modeLabel(r.mode) + (r.note ? "  " + r.note : "");
+      return dateStr + "  " + (r.stageName ? "[" + r.stageName + "]  " : "") + durText + "  " + modeLabel(r.mode) + (r.note ? "  " + r.note : "");
     });
     var text = "林道ステージタイマー 計測記録（直近2日間・" + recent.length + "件）\n\n" + lines.join("\n");
     return "https://line.me/R/msg/text/?" + encodeURIComponent(text);
@@ -745,7 +925,8 @@
     return mode==="gps" ? "GPS" : mode==="accel" ? "加速度" : mode==="countdown" ? "カウントダウン" : "手動";
   }
   function lineShareUrl(run, dateStr, durText){
-    var text = "林道ステージタイマー計測記録\n" + dateStr + "\nタイム: " + durText + "\n方式: " + modeLabel(run.mode) +
+    var text = "林道ステージタイマー計測記録\n" + dateStr + "\n" + (run.stageName ? ("ステージ: " + run.stageName + "\n") : "") +
+      "タイム: " + durText + "\n方式: " + modeLabel(run.mode) +
       (run.note ? ("\n備考: " + run.note) : "");
     return "https://line.me/R/msg/text/?" + encodeURIComponent(text);
   }
@@ -781,12 +962,36 @@
     saveForm.hidden = true;
     timer.classList.remove("editable");
 
+    var activeStage = getActiveStage();
+    var stageNameEl = document.getElementById("active-stage-name");
+    var bestLapEl = document.getElementById("best-lap-line");
+    if(activeStage){
+      stageNameEl.textContent = activeStage.name;
+      stageNameEl.hidden = false;
+      var best = bestLapMsForStage(activeStage.id);
+      if(best !== null){
+        bestLapEl.textContent = "🏆 ベストラップ " + fmtDurationText(best);
+        bestLapEl.hidden = false;
+      } else {
+        bestLapEl.hidden = true;
+      }
+    } else {
+      stageNameEl.hidden = true;
+      bestLapEl.hidden = true;
+    }
+
     if(state.phase === "idle"){
-      badge.textContent = "地点未設定"; badge.setAttribute("data-tone","");
-      mainBtn.textContent = "スタート・ゴール地点を設定してください";
+      if(!activeStage){
+        badge.textContent = "ステージ未選択"; badge.setAttribute("data-tone","");
+        mainBtn.textContent = "ステージを追加・選択してください";
+        showStatus("下の「ステージ（林道）」からステージを追加するか、一覧から選んでください。", "muted");
+      } else {
+        badge.textContent = "地点未設定"; badge.setAttribute("data-tone","");
+        mainBtn.textContent = "スタート・ゴール地点を設定してください";
+        showStatus("", "muted");
+      }
       mainBtn.disabled = true; mainBtn.removeAttribute("data-variant"); mainBtn.onclick = null;
       timer.setAttribute("data-tone",""); telemetry.hidden = true;
-      showStatus("", "muted");
     } else if(state.phase === "ready"){
       badge.textContent = "準備完了"; badge.setAttribute("data-tone","");
       mainBtn.textContent = state.settings.startMode === "countdown" ? "▶ カウントダウン開始" : "▶ 計測を開始（待機モード）";
@@ -815,7 +1020,7 @@
       badge.textContent = "計測待機中"; badge.setAttribute("data-tone","warn");
       mainBtn.textContent = "待機を解除"; mainBtn.setAttribute("data-variant","ghost");
       mainBtn.disabled = false; mainBtn.onclick = abort;
-      telemetry.hidden = !state.points.start;
+      telemetry.hidden = !(activeStage && activeStage.start);
       document.getElementById("tele-dist-label").textContent = "スタートまで";
       if(state.settings.startMode === "gps"){
         showStatus("スタート地点の半径 " + state.settings.startRadius + "m に入ると自動で開始します。", "muted");
@@ -834,7 +1039,7 @@
       badge.textContent = "計測中"; badge.setAttribute("data-tone","ok");
       mainBtn.textContent = "手動でゴール"; mainBtn.removeAttribute("data-variant");
       mainBtn.disabled = false; mainBtn.onclick = function(){ triggerFinish(); };
-      timer.setAttribute("data-tone","ok"); telemetry.hidden = !state.points.goal;
+      timer.setAttribute("data-tone","ok"); telemetry.hidden = !(activeStage && activeStage.goal);
       document.getElementById("tele-dist-label").textContent = "ゴールまで";
       if(isGoalAutoGpsEnabled()){
         showStatus("ゴール地点の半径 " + state.settings.goalRadius + "m に入ると自動で終了するか、ボタンで終了できます。", "muted");
@@ -941,25 +1146,31 @@
         showStatus(geoErrorMessage(err), "danger");
         return;
       }
+      var stage = getActiveStage();
+      if(!stage){ showStatus("先にステージを選択してください", "danger"); return; }
       var p = weightedAveragePoint(samples);
-      state.points[which] = p;
-      persist(); renderPoints(); updatePhaseFromPoints();
+      stage[which] = p;
+      persist(); renderPoints(); renderStageList(); updatePhaseFromPoints();
       showStatus((which==="start"?"スタート":"ゴール") + "地点を記録しました（" + samples.length + "点平均、精度 ±1m）", "ok");
     }
   }
   function deletePoint(which){
-    state.points[which] = null;
-    persist(); renderPoints(); updatePhaseFromPoints();
+    var stage = getActiveStage();
+    if(!stage) return;
+    stage[which] = null;
+    persist(); renderPoints(); renderStageList(); updatePhaseFromPoints();
     showStatus((which==="start"?"スタート":"ゴール") + "地点を削除しました", "ok");
   }
   function manualSet(which){
+    var stage = getActiveStage();
+    if(!stage){ showStatus("先にステージを選択してください", "danger"); return; }
     var lat = parseFloat(document.getElementById(which+"-lat").value);
     var lon = parseFloat(document.getElementById(which+"-lon").value);
     if(isNaN(lat) || isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180){
       showStatus("緯度・経度を正しく入力してください", "danger"); return;
     }
-    state.points[which] = { lat:lat, lon:lon, acc:0, ts:Date.now() };
-    persist(); renderPoints(); updatePhaseFromPoints();
+    stage[which] = { lat:lat, lon:lon, acc:0, ts:Date.now() };
+    persist(); renderPoints(); renderStageList(); updatePhaseFromPoints();
     document.getElementById(which+"-manual").classList.remove("open");
     showStatus((which==="start"?"スタート":"ゴール") + "地点を設定しました", "ok");
   }
@@ -1054,7 +1265,8 @@
     return tilesReadyPromise;
   }
   function centerMapOn(which){
-    var existing = state.points[which];
+    var stage = getActiveStage();
+    var existing = stage ? stage[which] : null;
     function setupWithCenter(c, zoom){
       pickerMap.setView(c, zoom);
       setTimeout(function(){ if(pickerMap){ pickerMap.invalidateSize(); updateMapCoordsReadout(); } }, 50);
@@ -1083,9 +1295,11 @@
   }
   function confirmMapPicker(){
     if(!pickerMap || !pickerTarget) return;
+    var stage = getActiveStage();
+    if(!stage){ showStatus("先にステージを選択してください", "danger"); closeMapPicker(); return; }
     var c = pickerMap.getCenter();
-    state.points[pickerTarget] = { lat:c.lat, lon:c.lng, acc:0, ts:Date.now() };
-    persist(); renderPoints(); updatePhaseFromPoints();
+    stage[pickerTarget] = { lat:c.lat, lon:c.lng, acc:0, ts:Date.now() };
+    persist(); renderPoints(); renderStageList(); updatePhaseFromPoints();
     showStatus((pickerTarget==="start"?"スタート":"ゴール") + "地点を地図で設定しました", "ok");
     closeMapPicker();
   }
@@ -1096,7 +1310,8 @@
     state.phase = "armed";
     prevFix = null;
     requestWakeLockMaybe();
-    if(state.points.start || state.points.goal) startWatch(); // nothing to watch for if fully manual with no points
+    var activeStage0 = getActiveStage();
+    if(activeStage0 && (activeStage0.start || activeStage0.goal)) startWatch(); // nothing to watch for if fully manual with no points
     if(state.settings.startMode === "accel") startMotion();
     renderState();
   }
@@ -1112,7 +1327,8 @@
     prevFix = null;
     countdownRemaining = state.settings.countdownSeconds;
     requestWakeLockMaybe();
-    if(state.points.start || state.points.goal) startWatch(); // keep GPS warm for telemetry / goal detection once running
+    var activeStage1 = getActiveStage();
+    if(activeStage1 && (activeStage1.start || activeStage1.goal)) startWatch(); // keep GPS warm for telemetry / goal detection once running
     renderState();
     speak(String(countdownRemaining));
     countdownIntervalId = setInterval(function(){
@@ -1147,23 +1363,24 @@
   }
   function onPosition(pos){
     var fix = { lat:pos.coords.latitude, lon:pos.coords.longitude, acc:pos.coords.accuracy, ts:Date.now() };
+    var stage = getActiveStage();
     if(state.phase === "armed"){
-      if(state.points.start){
-        var dS = haversine(fix.lat, fix.lon, state.points.start.lat, state.points.start.lon);
+      if(stage && stage.start){
+        var dS = haversine(fix.lat, fix.lon, stage.start.lat, stage.start.lon);
         renderTelemetry(dS, fix.acc);
         if(state.settings.startMode === "gps" && dS <= state.settings.startRadius){
-          var startTs = interpolateCrossingTs(prevFix, fix, state.points.start.lat, state.points.start.lon, state.settings.startRadius);
+          var startTs = interpolateCrossingTs(prevFix, fix, stage.start.lat, stage.start.lon, state.settings.startRadius);
           triggerStart(startTs);
           return;
         }
       }
       prevFix = fix;
     } else if(state.phase === "running"){
-      if(state.points.goal){
-        var dG = haversine(fix.lat, fix.lon, state.points.goal.lat, state.points.goal.lon);
+      if(stage && stage.goal){
+        var dG = haversine(fix.lat, fix.lon, stage.goal.lat, stage.goal.lon);
         renderTelemetry(dG, fix.acc);
         if(isGoalAutoGpsEnabled() && dG <= state.settings.goalRadius){
-          var finishTs = interpolateCrossingTs(prevFix, fix, state.points.goal.lat, state.points.goal.lon, state.settings.goalRadius);
+          var finishTs = interpolateCrossingTs(prevFix, fix, stage.goal.lat, stage.goal.lon, state.settings.goalRadius);
           triggerFinish(finishTs);
           return;
         }
@@ -1239,11 +1456,19 @@
 
   function saveRun(){
     var note = document.getElementById("run-note").value.trim();
-    state.history.unshift({ id:Date.now(), date:new Date().toISOString(), elapsedMs:lastElapsed, mode:state.settings.startMode, note:note });
-    persist(); renderHistory();
+    var stage = getActiveStage();
+    var prevBest = stage ? bestLapMsForStage(stage.id) : null;
+    state.history.unshift({
+      id:Date.now(), date:new Date().toISOString(), elapsedMs:lastElapsed, mode:state.settings.startMode, note:note,
+      stageId: stage ? stage.id : null, stageName: stage ? stage.name : null
+    });
+    persist(); renderHistory(); renderStageList();
     document.getElementById("run-note").value = "";
     state.phase = "ready";
     renderState();
+    if(stage && (prevBest === null || lastElapsed < prevBest)){
+      showStatus("🏆 " + stage.name + " のベストラップを更新しました！", "ok");
+    }
   }
   function discardRun(){
     state.phase = "ready";
@@ -1352,10 +1577,9 @@
       persist(); renderSettingsUI();
     });
   });
-  document.getElementById("clear-points-btn").addEventListener("click", function(){
-    state.points = { start:null, goal:null };
-    state.phase = "idle";
-    persist(); renderPoints(); renderState();
+  document.getElementById("add-stage-btn").addEventListener("click", addStageFromInput);
+  document.getElementById("new-stage-name").addEventListener("keydown", function(e){
+    if(e.key === "Enter"){ e.preventDefault(); addStageFromInput(); }
   });
   document.getElementById("save-run-btn").addEventListener("click", saveRun);
   document.getElementById("discard-run-btn").addEventListener("click", discardRun);
@@ -1370,6 +1594,7 @@
 
   // ---------- init ----------
   loadPersisted();
+  renderStageList();
   renderPoints();
   renderSettingsUI();
   renderKeyBindUI();
@@ -1379,7 +1604,5 @@
   renderState();
 })();
 </script>
-
-
-
-</body></html>
+</body>
+</html>
