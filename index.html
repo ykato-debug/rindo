@@ -203,8 +203,19 @@
   th{ text-align:left; font-family:var(--font-display); font-weight:600; font-size:.72rem; letter-spacing:.08em; text-transform:uppercase; color:var(--text-dim); padding:.4rem .5rem; border-bottom:1px solid var(--border); white-space:nowrap; position:sticky; top:0; background:var(--surface); z-index:1; }
   td{ padding:.55rem .5rem; border-bottom:1px solid var(--border); vertical-align:top; }
   td.time{ font-family:var(--font-mono); font-weight:600; white-space:nowrap; }
-  .note-input{ width:100%; min-width:64px; background:var(--mono-surface); border:1px solid var(--border); padding:.35rem .4rem; font-size:.82rem; color:var(--text); }
+  .note-input{ width:100%; min-width:56px; max-width:72px; background:var(--mono-surface); border:1px solid var(--border); padding:.35rem .4rem; font-size:.82rem; color:var(--text); text-overflow:ellipsis; cursor:pointer; }
   .note-input::placeholder{ color:var(--text-dim); }
+  /* Tapping a row's memo field opens this larger editor instead of typing
+     in place -- the inline cell is too narrow to show more than a few
+     characters, and (being nested inside a clip-path'd .panel) can't just
+     be expanded with position:fixed in place, since clip-path clips its
+     descendants' paint even when they escape to fixed positioning. This
+     overlay is appended straight to <body>, outside any clipped ancestor. */
+  .note-overlay-backdrop{ position:fixed; inset:0; z-index:1000; background:rgba(0,0,0,.5); display:flex; align-items:center; justify-content:center; padding:1.2rem; }
+  .note-overlay-box{ background:var(--surface); border:1px solid var(--border); padding:1rem; width:100%; max-width:360px; box-shadow:0 10px 32px rgba(0,0,0,.4); }
+  .note-overlay-box .label{ font-family:var(--font-display); font-weight:600; font-size:.85rem; color:var(--text-dim); margin-bottom:.5rem; }
+  .note-overlay-box textarea{ width:100%; min-height:5.2em; background:var(--mono-surface); border:1px solid var(--border); padding:.6rem .7rem; font-size:1rem; color:var(--text); font-family:inherit; resize:vertical; }
+  .note-overlay-box .actions{ display:flex; justify-content:flex-end; margin-top:.7rem; }
   tbody tr:nth-child(odd){ background:var(--mono-surface); }
   .empty-row td{ color:var(--text-dim); text-align:center; padding:1.2rem .5rem; }
   .del-btn{ background:none; border:none; color:var(--text-dim); font-size:.78rem; text-decoration:underline; padding:.2rem; }
@@ -887,6 +898,70 @@
     document.getElementById("goal-key-label").textContent = keyLabel(state.settings.goalKeyCode);
   }
 
+  // Tapping a history row's memo field opens a single shared, larger editor
+  // (a textarea in a centered overlay) rather than editing the narrow inline
+  // field directly -- the table cell is too small to show more than a few
+  // characters. Built once and reused for whichever row is being edited.
+  var noteOverlayBackdrop = null;
+  var noteOverlayTextarea = null;
+  var noteOverlayCurrent = null; // { run, originalInput, shareLink, dateStr, durText }
+  function ensureNoteOverlay(){
+    if(noteOverlayBackdrop) return;
+    noteOverlayBackdrop = document.createElement("div");
+    noteOverlayBackdrop.className = "note-overlay-backdrop";
+    noteOverlayBackdrop.hidden = true;
+
+    var box = document.createElement("div");
+    box.className = "note-overlay-box";
+    var label = document.createElement("div");
+    label.className = "label";
+    label.textContent = "メモ";
+    var textarea = document.createElement("textarea");
+    textarea.maxLength = 60;
+    var actions = document.createElement("div");
+    actions.className = "actions";
+    var closeBtn = document.createElement("button");
+    closeBtn.className = "btn-sm";
+    closeBtn.textContent = "閉じる";
+    closeBtn.addEventListener("click", closeNoteOverlay);
+    actions.appendChild(closeBtn);
+    box.appendChild(label); box.appendChild(textarea); box.appendChild(actions);
+    noteOverlayBackdrop.appendChild(box);
+    document.body.appendChild(noteOverlayBackdrop);
+
+    noteOverlayBackdrop.addEventListener("click", function(e){
+      if(e.target === noteOverlayBackdrop) closeNoteOverlay();
+    });
+    textarea.addEventListener("input", function(){
+      if(!noteOverlayCurrent) return;
+      noteOverlayCurrent.run.note = textarea.value;
+      persist();
+      noteOverlayCurrent.originalInput.value = textarea.value;
+      noteOverlayCurrent.shareLink.href = lineShareUrl(noteOverlayCurrent.run, noteOverlayCurrent.dateStr, noteOverlayCurrent.durText);
+      renderShareRecentLink();
+    });
+    noteOverlayTextarea = textarea;
+  }
+  function openNoteEditor(run, originalInput, shareLink, dateStr, durText){
+    ensureNoteOverlay();
+    noteOverlayCurrent = { run: run, originalInput: originalInput, shareLink: shareLink, dateStr: dateStr, durText: durText };
+    noteOverlayTextarea.value = run.note || "";
+    noteOverlayBackdrop.hidden = false;
+    noteOverlayTextarea.focus();
+    noteOverlayTextarea.select();
+  }
+  function closeNoteOverlay(){
+    if(noteOverlayCurrent){
+      noteOverlayCurrent.run.note = noteOverlayTextarea.value.trim();
+      noteOverlayCurrent.originalInput.value = noteOverlayCurrent.run.note;
+      persist();
+      noteOverlayCurrent.shareLink.href = lineShareUrl(noteOverlayCurrent.run, noteOverlayCurrent.dateStr, noteOverlayCurrent.durText);
+      renderShareRecentLink();
+    }
+    if(noteOverlayBackdrop) noteOverlayBackdrop.hidden = true;
+    noteOverlayCurrent = null;
+  }
+
   var HISTORY_VISIBLE_ROWS = 4;
   function renderHistory(){
     var body = document.getElementById("history-body");
@@ -918,6 +993,7 @@
       var noteInput = document.createElement("input");
       noteInput.type = "text";
       noteInput.className = "note-input";
+      noteInput.readOnly = true;
       noteInput.maxLength = 60;
       noteInput.placeholder = "メモ";
       noteInput.value = run.note || "";
@@ -933,18 +1009,9 @@
       shareLink.rel = "noopener noreferrer";
       shareLink.href = lineShareUrl(run, dateStr, durText);
 
-      noteInput.addEventListener("input", function(){
-        run.note = noteInput.value;
-        persist();
-        shareLink.href = lineShareUrl(run, dateStr, durText);
-        renderShareRecentLink();
-      });
-      noteInput.addEventListener("blur", function(){
-        run.note = noteInput.value.trim();
-        noteInput.value = run.note;
-        persist();
-        shareLink.href = lineShareUrl(run, dateStr, durText);
-        renderShareRecentLink();
+      noteInput.addEventListener("focus", function(){
+        noteInput.blur(); // readonly -- just a launcher for the real editor below
+        openNoteEditor(run, noteInput, shareLink, dateStr, durText);
       });
 
       var delBtn = document.createElement("button");
