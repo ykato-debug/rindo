@@ -292,8 +292,9 @@
     <!-- History -->
     <div class="panel" style="padding:1rem;">
       <div class="section-label">計測記録</div>
-      <div style="display:flex; justify-content:flex-end; margin:-.35rem 0 .5rem;">
+      <div style="display:flex; justify-content:flex-end; flex-wrap:wrap; gap:.2rem .9rem; margin:-.35rem 0 .5rem;">
         <a id="share-recent-line" class="share-btn" href="#" target="_blank" rel="noopener noreferrer" hidden>直近2日分をLINEで送る</a>
+        <a id="share-recent3-line" class="share-btn" href="#" target="_blank" rel="noopener noreferrer" hidden>直近3日分をLINEで送る</a>
       </div>
       <div class="table-wrap" id="history-wrap">
         <table>
@@ -1043,15 +1044,19 @@
     wrap.style.overflowY = "auto";
   }
   function renderShareRecentLink(){
-    var link = document.getElementById("share-recent-line");
-    var cutoff = Date.now() - 2*24*60*60*1000;
+    renderShareRecentLinkForDays("share-recent-line", 2);
+    renderShareRecentLinkForDays("share-recent3-line", 3);
+  }
+  function renderShareRecentLinkForDays(linkId, days){
+    var link = document.getElementById(linkId);
+    var cutoff = Date.now() - days*24*60*60*1000;
     var recent = state.history.filter(function(r){ return new Date(r.date).getTime() >= cutoff; });
     if(recent.length === 0){ link.hidden = true; return; }
     link.hidden = false;
-    link.href = aggregateLineShareUrl(recent);
-    link.textContent = "直近2日分をLINEで送る（" + recent.length + "件）";
+    link.href = aggregateLineShareUrl(recent, days);
+    link.textContent = "直近" + days + "日分をLINEで送る（" + recent.length + "件）";
   }
-  function aggregateLineShareUrl(recent){
+  function aggregateLineShareUrl(recent, days){
     var lines = recent.map(function(r){
       var d = new Date(r.date);
       var dateStr = (d.getMonth()+1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0");
@@ -1059,7 +1064,7 @@
       var durText = typeof durVal === "string" ? durVal : (durVal.main + "." + durVal.frac);
       return dateStr + "  " + (r.stageName ? "[" + r.stageName + "]  " : "") + durText + "  " + modeLabel(r.mode) + (r.note ? "  " + r.note : "");
     });
-    var text = "林道ステージタイマー 計測記録（直近2日間・" + recent.length + "件）\n\n" + lines.join("\n");
+    var text = "林道ステージタイマー 計測記録（直近" + (days || 2) + "日間・" + recent.length + "件）\n\n" + lines.join("\n");
     return "https://line.me/R/msg/text/?" + encodeURIComponent(text);
   }
   function modeLabel(mode){
