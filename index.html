@@ -294,7 +294,6 @@
       <div class="section-label">計測記録</div>
       <div style="display:flex; justify-content:flex-end; flex-wrap:wrap; gap:.2rem .9rem; margin:-.35rem 0 .5rem;">
         <a id="share-recent-line" class="share-btn" href="#" target="_blank" rel="noopener noreferrer" hidden>直近2日分をLINEで送る</a>
-        <a id="share-recent3-line" class="share-btn" href="#" target="_blank" rel="noopener noreferrer" hidden>直近3日分をLINEで送る</a>
       </div>
       <div class="table-wrap" id="history-wrap">
         <table>
@@ -1045,7 +1044,6 @@
   }
   function renderShareRecentLink(){
     renderShareRecentLinkForDays("share-recent-line", 2);
-    renderShareRecentLinkForDays("share-recent3-line", 3);
   }
   function renderShareRecentLinkForDays(linkId, days){
     // Counts the most recent N calendar days that actually have records
